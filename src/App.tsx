@@ -18,6 +18,13 @@ function LabDropHome() {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
+    document.title =
+      mode === 'upload'
+        ? 'LabDrop — Drop Lab Notebooks & Files Safely'
+        : 'LabDrop — Retrieve Lab Notebooks & Code Securely';
+  }, [mode]);
+
+  useEffect(() => {
     // Ensure mobile browsers (iOS Safari / Android Chrome) autoplay muted video
     if (videoRef.current) {
       videoRef.current.defaultMuted = true;

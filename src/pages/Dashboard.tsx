@@ -61,8 +61,9 @@ export const Dashboard: React.FC = () => {
     }
   }, []);
 
-  // Automatically fetch on mount
+  // Automatically fetch on mount & set SEO title
   useEffect(() => {
+    document.title = 'LabDrop Dashboard — Vault Management & Logs';
     fetchAllFiles();
   }, [fetchAllFiles]);
 

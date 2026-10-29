@@ -1,0 +1,16 @@
+{
+  "name": "LabDrop — Secure Zero-Login Lab File Transfer Vault",
+  "short_name": "LabDrop",
+  "description": "Zero-login laboratory file and Jupyter notebook transfer vault for college and research labs.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ebe6df",
+  "theme_color": "#ebe6df",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
