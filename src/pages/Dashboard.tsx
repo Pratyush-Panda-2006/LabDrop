@@ -15,6 +15,9 @@ import {
   AlertCircle,
   User,
   Users,
+  Lock,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
@@ -27,8 +30,15 @@ const LinkedinIcon = () => (
 
 export const Dashboard: React.FC = () => {
   const navigate = useNavigate();
+  const [dashboardPassword, setDashboardPassword] = useState<string>('');
+  const [passwordInput, setPasswordInput] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string>('');
+  const [isUnlocking, setIsUnlocking] = useState<boolean>(false);
+
   const [files, setFiles] = useState<VaultFile[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [storageType, setStorageType] = useState<string>('');
   const [statusMessage, setStatusMessage] = useState<{
@@ -36,20 +46,35 @@ export const Dashboard: React.FC = () => {
     text: string;
   } | null>(null);
 
-  // Fetch all files for the owner dashboard (NO PIN REQUIRED)
-  const fetchAllFiles = useCallback(async () => {
+  // Fetch all files for the owner dashboard (requires verified dashboard password)
+  const fetchAllFiles = useCallback(async (pwOverride?: string) => {
+    const activePw = pwOverride ?? dashboardPassword;
+    if (!activePw) return;
+
     setLoading(true);
     try {
-      const res = await fetch('/api/files?dashboard=true');
+      const res = await fetch('/api/files?dashboard=true', {
+        headers: {
+          'x-dashboard-password': activePw,
+        },
+      });
       const data = await res.json();
       if (res.ok && data.success) {
         setFiles(data.files || []);
         setStorageType(data.storageType || 'supabase');
+        setIsAuthenticated(true);
+        setAuthError('');
       } else {
-        setStatusMessage({
-          type: 'error',
-          text: data.error || 'Failed to load files.',
-        });
+        if (res.status === 401) {
+          setIsAuthenticated(false);
+          setDashboardPassword('');
+          setAuthError(data.error || 'Incorrect dashboard password.');
+        } else {
+          setStatusMessage({
+            type: 'error',
+            text: data.error || 'Failed to load files.',
+          });
+        }
       }
     } catch {
       setStatusMessage({
@@ -59,19 +84,55 @@ export const Dashboard: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [dashboardPassword]);
 
-  // Automatically fetch on mount & set SEO title
+  // Set SEO title on mount; never auto-unlock without password
   useEffect(() => {
     document.title = 'LabDrop Dashboard — Vault Management & Logs';
-    fetchAllFiles();
-  }, [fetchAllFiles]);
+  }, []);
 
-  // Direct download (No PIN required on dashboard)
+  const handleUnlockSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const candidate = passwordInput.trim();
+    if (!candidate) {
+      setAuthError('Please enter the dashboard password.');
+      return;
+    }
+
+    setIsUnlocking(true);
+    setAuthError('');
+    try {
+      const res = await fetch('/api/files?dashboard=true', {
+        headers: {
+          'x-dashboard-password': candidate,
+        },
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setDashboardPassword(candidate);
+        setPasswordInput('');
+        setFiles(data.files || []);
+        setStorageType(data.storageType || 'supabase');
+        setIsAuthenticated(true);
+      } else {
+        setAuthError(data.error || 'Incorrect dashboard password.');
+      }
+    } catch {
+      setAuthError('Network error verifying dashboard password.');
+    } finally {
+      setIsUnlocking(false);
+    }
+  };
+
+  // Direct download (authorized via dashboard password)
   const handleDownload = async (fileKey: string, fileName: string) => {
     try {
       const downloadEndpoint = `/api/download/${encodeURIComponent(fileKey)}`;
-      const res = await fetch(downloadEndpoint);
+      const res = await fetch(downloadEndpoint, {
+        headers: {
+          'x-dashboard-password': dashboardPassword,
+        },
+      });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({ error: 'Failed to download file.' }));
         setStatusMessage({ type: 'error', text: errData.error || 'Failed to download file.' });
@@ -92,12 +153,15 @@ export const Dashboard: React.FC = () => {
     }
   };
 
-  // Owner deletion of old files
+  // Owner deletion of old files (authorized via dashboard password)
   const handleDelete = async (fileKey: string, fileName: string) => {
     if (!window.confirm(`Are you sure you want to permanently delete "${fileName}" from LabDrop?`)) return;
     try {
       const res = await fetch(`/api/files/${encodeURIComponent(fileKey)}`, {
         method: 'DELETE',
+        headers: {
+          'x-dashboard-password': dashboardPassword,
+        },
       });
       const data = await res.json();
       if (res.ok && data.success) {
@@ -168,6 +232,92 @@ export const Dashboard: React.FC = () => {
     return nameMatch || uploaderMatch || commentMatch;
   });
 
+  if (!isAuthenticated) {
+    return (
+      <div className="relative min-h-svh w-full overflow-hidden bg-[#fafafa] flex items-center justify-center px-4">
+        <div
+          className="absolute inset-x-0 top-0 h-[400px] pointer-events-none z-[1]"
+          style={{
+            background: 'linear-gradient(180deg, rgba(240,240,240,0.8) 0%, rgba(250,250,250,0) 100%)',
+          }}
+        />
+        <div className="relative z-[2] w-full max-w-[420px] p-8 rounded-[36px] bg-white border border-black/10 shadow-lg flex flex-col gap-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <span className="font-display text-[28px] text-black leading-none select-none">
+                labdrop
+              </span>
+              <span className="text-[10px] uppercase font-mono tracking-wider px-2.5 py-0.5 rounded-full bg-black text-white">
+                Dashboard
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="w-9 h-9 rounded-full bg-black/5 hover:bg-black/10 flex items-center justify-center text-vault-dark transition-all cursor-pointer"
+              title="Back to Home"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2 text-vault-dark font-sans font-semibold text-base">
+              <Lock className="w-4 h-4" />
+              <span>Owner Authentication Required</span>
+            </div>
+            <p className="text-xs text-vault-muted font-sans">
+              Enter the dashboard password to view uploaded files, audit logs, and manage storage.
+            </p>
+          </div>
+
+          <form onSubmit={handleUnlockSubmit} className="flex flex-col gap-3">
+            <div className="flex items-center gap-2.5 bg-[#fafafa] border border-black/15 focus-within:border-black rounded-2xl px-4 py-3 transition-all">
+              <Lock className="w-4 h-4 text-vault-muted shrink-0" />
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={passwordInput}
+                onChange={(e) => {
+                  setPasswordInput(e.target.value);
+                  if (authError) setAuthError('');
+                }}
+                autoFocus
+                autoComplete="off"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                placeholder="Enter dashboard password..."
+                className="w-full bg-transparent outline-none text-sm font-sans text-vault-dark placeholder:text-vault-muted/70"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="text-vault-muted hover:text-vault-dark p-1 cursor-pointer"
+                title={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+
+            {authError && (
+              <div className="px-3.5 py-2 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs font-medium flex items-center gap-2">
+                <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                <span>{authError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isUnlocking}
+              className="w-full py-3 rounded-full bg-black text-white text-xs font-medium uppercase tracking-wider hover:bg-[#333] active:scale-95 transition-all disabled:opacity-50 cursor-pointer shadow-sm"
+            >
+              {isUnlocking ? 'Verifying...' : 'Unlock Dashboard'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="relative min-h-svh w-full overflow-x-hidden bg-[#fafafa]">
       {/* Top Gradient Overlay */}
@@ -209,7 +359,7 @@ export const Dashboard: React.FC = () => {
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={fetchAllFiles}
+              onClick={() => fetchAllFiles()}
               disabled={loading}
               className="flex items-center gap-2 px-4 py-2 rounded-full bg-vault-dark text-white text-xs font-medium uppercase tracking-wider hover:bg-[#333] active:scale-95 transition-all disabled:opacity-50 cursor-pointer shadow-sm"
             >

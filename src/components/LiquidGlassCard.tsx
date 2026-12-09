@@ -46,25 +46,6 @@ export const LiquidGlassCard: React.FC<LiquidGlassCardProps> = ({ mode }) => {
     text: string;
   } | null>(null);
 
-  // Known PIN to Name mapping
-  const KNOWN_PIN_USERS: Record<string, string> = {
-    '141106': 'Pratyush Panda',
-    '963121': 'Ashutosh Kumar',
-    '212733': 'Ankit Kumar Nayak',
-    '132730': 'Ankit Mahanta',
-    '129038': 'Sourabh Ranjan Mirdha',
-    '101807': 'Aditya Narayan Padhi',
-    '123456': 'Everyone Local',
-    '206969': 'Bikashindu Barik',
-    '130807': 'Sai Swarup Mohapatra',
-    '807060': 'Harsh Raj',
-    '230407': 'Prayash Das',
-  };
-
-  // Auto-fill or suggest name if owner or known PIN is entered
-  const isOwnerPin = pin === '141106';
-  const defaultUserName = KNOWN_PIN_USERS[pin] || '';
-
   // Handle PIN input strictly (6 digits max)
   const handlePinChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value.replace(/\D/g, '').slice(0, 6);
@@ -141,10 +122,10 @@ export const LiquidGlassCard: React.FC<LiquidGlassCardProps> = ({ mode }) => {
     const formData = new FormData();
     formData.append('file', selectedFile);
     formData.append('pin', pin);
-    
-    // Set uploader name: default to recognized PIN user (Owner/Friend) unless custom is entered
-    const finalUploader = uploaderName.trim() || defaultUserName || 'Lab Student';
-    formData.append('uploaderName', finalUploader);
+
+    if (uploaderName.trim()) {
+      formData.append('uploaderName', uploaderName.trim());
+    }
 
     if (comment.trim()) {
       formData.append('comment', comment.trim());
@@ -248,7 +229,11 @@ export const LiquidGlassCard: React.FC<LiquidGlassCardProps> = ({ mode }) => {
   const handleDownloadFile = async (fileKey: string, fileName: string) => {
     try {
       const downloadEndpoint = `/api/download/${encodeURIComponent(fileKey)}`;
-      const response = await fetch(downloadEndpoint);
+      const response = await fetch(downloadEndpoint, {
+        headers: {
+          'x-vault-pin': pin,
+        },
+      });
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({ error: 'Download failed' }));
@@ -431,13 +416,7 @@ export const LiquidGlassCard: React.FC<LiquidGlassCardProps> = ({ mode }) => {
                       type="text"
                       value={uploaderName}
                       onChange={(e) => setUploaderName(e.target.value)}
-                      placeholder={
-                        isOwnerPin
-                          ? 'Pratyush Panda (Owner)'
-                          : defaultUserName
-                          ? `${defaultUserName}`
-                          : 'Your Name (e.g. Ashutosh Kumar, Rohan)...'
-                      }
+                      placeholder="Your Name (optional — auto-detected from PIN)..."
                       className="w-full bg-transparent outline-none text-xs font-sans text-vault-dark placeholder:text-vault-muted/70 font-medium"
                       maxLength={50}
                     />
