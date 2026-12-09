@@ -4,6 +4,7 @@ import { VaultMode } from './types';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { LiquidGlassCard } from './components/LiquidGlassCard';
+import { PlaygroundCard } from './components/PlaygroundCard';
 import { Dashboard } from './pages/Dashboard';
 
 const LinkedinIcon = () => (
@@ -13,15 +14,21 @@ const LinkedinIcon = () => (
 );
 
 
-function LabDropHome() {
-  const [mode, setMode] = useState<VaultMode>('upload');
+function LabDropHome({ initialMode = 'upload' }: { initialMode?: VaultMode }) {
+  const [mode, setMode] = useState<VaultMode>(initialMode);
   const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
 
   useEffect(() => {
     document.title =
       mode === 'upload'
         ? 'LabDrop — Drop Lab Notebooks & Files Safely'
-        : 'LabDrop — Retrieve Lab Notebooks & Code Securely';
+        : mode === 'retrieve'
+        ? 'LabDrop — Retrieve Lab Notebooks & Code Securely'
+        : 'LabDrop Playground — Live Group Chat & Code Sharing';
   }, [mode]);
 
   useEffect(() => {
@@ -86,7 +93,11 @@ function LabDropHome() {
         {/* Hero & Interactive Liquid-Glass Card Section */}
         <main className="flex-1 flex flex-col items-center justify-center px-4 py-8 max-md:py-4">
           <Hero mode={mode} />
-          <LiquidGlassCard mode={mode} onModeSwitch={setMode} />
+          {mode === 'playground' ? (
+            <PlaygroundCard />
+          ) : (
+            <LiquidGlassCard mode={mode} onModeSwitch={setMode} />
+          )}
         </main>
 
         {/* Footer showing only creator name and accounts */}
@@ -118,7 +129,8 @@ function LabDropHome() {
 export function App() {
   return (
     <Routes>
-      <Route path="/" element={<LabDropHome />} />
+      <Route path="/" element={<LabDropHome initialMode="upload" />} />
+      <Route path="/playground" element={<LabDropHome initialMode="playground" />} />
       <Route path="/dashboard" element={<Dashboard />} />
     </Routes>
   );
