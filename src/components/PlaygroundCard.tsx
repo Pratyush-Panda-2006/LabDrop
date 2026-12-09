@@ -36,7 +36,9 @@ export const PlaygroundCard: React.FC = () => {
   // Identity / Join state
   const [joinedUser, setJoinedUser] = useState<PlaygroundUser | null>(null);
   const [nameInput, setNameInput] = useState('');
+  const [isJoining, setIsJoining] = useState(false);
   const [joinError, setJoinError] = useState('');
+  const [runtimeConfig, setRuntimeConfig] = useState<{ url: string; key: string } | null>(null);
 
   // Live room state
   const [onlineUsers, setOnlineUsers] = useState<PlaygroundUser[]>([]);
@@ -56,11 +58,13 @@ export const PlaygroundCard: React.FC = () => {
 
   const supabaseClient = useMemo(() => {
     const url = (
+      runtimeConfig?.url ||
       import.meta.env.NEXT_PUBLIC_SUPABASE_URL ||
       import.meta.env.VITE_SUPABASE_URL ||
       ''
     ).trim();
     const key = (
+      runtimeConfig?.key ||
       import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
       import.meta.env.VITE_SUPABASE_ANON_KEY ||
       ''
@@ -72,7 +76,7 @@ export const PlaygroundCard: React.FC = () => {
       auth: { persistSession: false },
       realtime: { params: { eventsPerSecond: 10 } },
     });
-  }, []);
+  }, [runtimeConfig]);
 
   // Auto-scroll when messages update
   useEffect(() => {
@@ -151,7 +155,7 @@ export const PlaygroundCard: React.FC = () => {
     };
   }, [joinedUser, supabaseClient]);
 
-  const handleJoin = (e: React.FormEvent) => {
+  const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     setJoinError('');
 
@@ -162,8 +166,21 @@ export const PlaygroundCard: React.FC = () => {
     }
 
     if (!supabaseClient) {
-      setJoinError('Supabase Realtime is not configured. Check NEXT_PUBLIC_SUPABASE_* environment variables.');
-      return;
+      setIsJoining(true);
+      try {
+        const res = await fetch('/api/playground/config');
+        const data = await res.json();
+        if (!res.ok || !data.success || !data.supabaseUrl || !data.supabaseKey) {
+          setJoinError(data.error || 'Supabase Realtime is not configured.');
+          return;
+        }
+        setRuntimeConfig({ url: data.supabaseUrl, key: data.supabaseKey });
+      } catch {
+        setJoinError('Unable to load Realtime configuration from server.');
+        return;
+      } finally {
+        setIsJoining(false);
+      }
     }
 
     setJoinedUser({
@@ -305,9 +322,10 @@ export const PlaygroundCard: React.FC = () => {
             <div className="flex justify-end pt-2 border-t border-black/5">
               <button
                 type="submit"
-                className="px-7 h-12 bg-black rounded-full text-[#fafafa] font-sans text-sm uppercase tracking-[0.04em] font-medium hover:bg-[#333] active:scale-95 transition-all cursor-pointer shadow-md"
+                disabled={isJoining}
+                className="px-7 h-12 bg-black rounded-full text-[#fafafa] font-sans text-sm uppercase tracking-[0.04em] font-medium hover:bg-[#333] active:scale-95 transition-all disabled:opacity-50 cursor-pointer shadow-md"
               >
-                Enter Playground
+                {isJoining ? 'Connecting...' : 'Enter Playground'}
               </button>
             </div>
           </form>

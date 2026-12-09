@@ -219,6 +219,35 @@ router.get('/health', (_req: Request, res: Response) => {
 });
 
 /**
+ * Public runtime config for Supabase Realtime in Playground (never exposes service_role key)
+ */
+router.get('/playground/config', (_req: Request, res: Response) => {
+  const url = (
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.SUPABASE_URL ||
+    ''
+  ).trim();
+  const key = (
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    ''
+  ).trim();
+
+  if (!url || !key) {
+    return res.status(503).json({
+      success: false,
+      error: 'Supabase Realtime public credentials are not configured on the server.',
+    });
+  }
+
+  return res.json({
+    success: true,
+    supabaseUrl: url,
+    supabaseKey: key,
+  });
+});
+
+/**
  * Root test endpoint
  */
 router.get('/', (_req: Request, res: Response) => {
